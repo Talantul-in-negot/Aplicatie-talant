@@ -1,0 +1,42 @@
+name: Supabase daily read check
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-daily-read-check
+  cancel-in-progress: false
+
+jobs:
+  read-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PGCONNECT_TIMEOUT: '20'
+      PGSSLMODE: require
+      PGAPPNAME: talant-daily-read-check
+    steps:
+      - name: Read three production tables without changing data
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo 'The existing production SUPABASE_DB_URL secret is required.' >&2
+            exit 1
+          fi
+          command -v psql >/dev/null
+          psql "$SUPABASE_DB_URL" -X --no-password --set=ON_ERROR_STOP=1 <<'SQL'
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout = '10s';
+          SELECT EXISTS (SELECT 1 FROM public.talant_test_attempts LIMIT 1) AS attempts_read_ok;
+          SELECT EXISTS (SELECT 1 FROM public.talant_test_scores LIMIT 1) AS scores_read_ok;
+          SELECT EXISTS (SELECT 1 FROM public.talant_profiles LIMIT 1) AS profiles_read_ok;
+          COMMIT;
+          SQL
+          echo 'Three read-only queries completed successfully. No rows or configuration changed.' >> "$GITHUB_STEP_SUMMARY"
