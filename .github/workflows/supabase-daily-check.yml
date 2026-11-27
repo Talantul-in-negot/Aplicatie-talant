@@ -12,6 +12,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub disables scheduled workflows after 60 days without repository
+  # activity, so each run re-enables this one. Separate job: the actions:write
+  # token never shares a runner with the database secret.
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-daily-check.yml/enable"
+
   read-check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
